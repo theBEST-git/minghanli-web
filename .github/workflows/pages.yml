@@ -1,0 +1,47 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Version the stylesheet in the deployment copy
+        shell: python
+        run: |
+          from hashlib import sha256
+          from pathlib import Path
+
+          version = sha256(Path("style.css").read_bytes()).hexdigest()[:16]
+          page = Path("index.html")
+          html = page.read_text(encoding="utf-8")
+          link = 'href="style.css"'
+          if html.count(link) != 1:
+              raise SystemExit("Expected one link to style.css in index.html")
+          page.write_text(html.replace(link, f'href="style.css?v={version}"'), encoding="utf-8")
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+      - uses: actions/deploy-pages@v5
+        id: deployment
